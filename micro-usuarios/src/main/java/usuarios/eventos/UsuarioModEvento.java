@@ -1,0 +1,31 @@
+package usuarios.eventos;
+
+import java.time.LocalDate;
+
+public class UsuarioModEvento extends Evento{
+	
+	private String nombre;
+	private String apellidos;
+	
+	public UsuarioModEvento(String id, String nombre, String apellidos) {
+		super(id, "usuario-mod");
+		this.nombre = nombre;
+		this.apellidos = apellidos;
+		
+	}
+
+	public String getNombre() {
+		return nombre;
+	}
+	public void setNombre(String nombre) {
+		this.nombre = nombre;
+	}
+	public String getApellidos() {
+		return apellidos;
+	}
+	public void setApellidos(String apellidos) {
+		this.apellidos = apellidos;
+	}
+	
+	
+}

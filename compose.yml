@@ -1,0 +1,115 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Missing MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: micro_usuarios
+    volumes:
+    - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+      - CMD
+      - mysqladmin
+      - ping
+      - -h
+      - localhost
+      - --silent
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+  mongodb:
+    image: mongo:7
+    healthcheck:
+      test:
+      - CMD
+      - mongosh
+      - --eval
+      - db.adminCommand('ping')
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+    - mongo_data:/data/db
+  rabbitmq:
+    image: rabbitmq:3-management
+    healthcheck:
+      test:
+      - CMD
+      - rabbitmq-diagnostics
+      - check_port_connectivity
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    environment:
+      RABBITMQ_DEFAULT_USER: segundum
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Missing RABBITMQ_PASSWORD}
+  usuarios:
+    build: ./micro-usuarios
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SEGUNDUM_KEY: ${SEGUNDUM_KEY:?Missing SEGUNDUM_KEY}
+      DB_URL: jdbc:mysql://mysql:3306/micro_usuarios?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Missing MYSQL_ROOT_PASSWORD}
+      RABBITMQ_URI: amqp://segundum:${RABBITMQ_PASSWORD:?Missing RABBITMQ_PASSWORD}@rabbitmq:5672
+    restart: on-failure
+  productos:
+    build: ./productos-spring
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/micro_productos?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&useUnicode=true&characterEncoding=UTF-8&createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Missing MYSQL_ROOT_PASSWORD}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.MySQL8Dialect
+      SEGUNDUM_KEY: ${SEGUNDUM_KEY:?Missing SEGUNDUM_KEY}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_USERNAME: segundum
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Missing RABBITMQ_PASSWORD}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-disabled-local}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-disabled-local}
+    restart: on-failure
+  compraventas:
+    build: ./microservicio-compraventa
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_USERNAME: segundum
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Missing RABBITMQ_PASSWORD}
+    restart: on-failure
+  pasarela:
+    build: ./pasarela
+    depends_on:
+      usuarios:
+        condition: service_started
+      productos:
+        condition: service_started
+      compraventas:
+        condition: service_started
+    environment:
+      SEGUNDUM_KEY: ${SEGUNDUM_KEY:?Missing SEGUNDUM_KEY}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-disabled-local}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-disabled-local}
+    ports:
+    - 127.0.0.1:8080:8090
+volumes:
+  mysql_data: null
+  mongo_data: null
+name: segundum-demo
